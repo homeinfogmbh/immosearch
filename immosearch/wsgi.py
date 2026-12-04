@@ -5,6 +5,7 @@ from urllib.parse import unquote
 
 from flask import request
 from pyxb import PyXBException
+from pyxb.utils.domutils import BindingDOMSupport
 
 from mdb import Customer
 from openimmo import anbieter
@@ -220,20 +221,33 @@ def _get_customer(cid):
 
 
 def _set_validated_real_estates(anbieter, real_estates):  # pylint: disable=W0621
-    """Sets validated real estates."""
+    """Validates the real estates and returns the document to respond with.
+
+    Each real estate is converted to DOM exactly once, directly into the
+    response document; that conversion also validates it. Converting the whole
+    anbieter again (as XML(anbieter) would) doubled the pyxb validation time.
+    If any real estate is flawed, the partially built document is dropped and
+    the anbieter itself is returned as before.
+    """
+    bds = BindingDOMSupport()
+    root = bds.createChildElement(anbieter._element().name())
+    immobilien = bds.document().createElement("immobilien")  # detached
     flawed = user_defined_extend()
+    valid = []
     count = 0
 
     for count, (_, dom) in enumerate(real_estates, start=1):
         try:
-            dom.toxml()
+            dom.toDOM(bds, parent=immobilien)
         except PyXBException as error:
             value = str(dom.verwaltung_techn.objektnr_extern)
             feld_ = feld(name="Flawed real estate", wert=value)
             feld_.typ.append(str(error))
             flawed.feld.append(feld_)
         else:
-            anbieter.immobilie.append(dom)
+            valid.append(dom)
+
+    anbieter.immobilie.extend(valid)
 
     if flawed.feld:
         anbieter.user_defined_extend.append(flawed)
@@ -241,7 +255,38 @@ def _set_validated_real_estates(anbieter, real_estates):  # pylint: disable=W062
     anbieter.user_defined_simplefield.append(
         user_defined_simplefield(count, feldname="count")
     )
-    return anbieter
+
+    if flawed.feld or not valid:
+        return anbieter
+
+    return _splice_real_estates(anbieter, bds, root, immobilien)
+
+
+def _splice_real_estates(
+    anbieter, bds, root, immobilien
+):  # pylint: disable=W0621
+    """Lets pyxb render the anbieter around the first real estate only and
+    replaces that one by the already rendered real estates.
+    """
+    real_estates = list(anbieter.immobilie)
+    anbieter.immobilie[:] = real_estates[:1]
+
+    try:
+        anbieter._toDOM_csc(bds, root)  # pylint: disable=W0212
+    finally:
+        anbieter.immobilie[:] = real_estates
+
+    (placeholder,) = [
+        node
+        for node in root.childNodes
+        if node.nodeType == node.ELEMENT_NODE and node.localName == "immobilie"
+    ]
+
+    for node in list(immobilien.childNodes):
+        root.insertBefore(node, placeholder)
+
+    root.removeChild(placeholder)
+    return bds.finalize()
 
 
 @APPLICATION.route("/attachment/<int:ident>", strict_slashes=False)
