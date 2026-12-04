@@ -1,3 +1,4 @@
 # Changelog
 
+- 2026-12-04 — Tobias Erlacher: alle Routen in `peeweeplus.connected()` (eine DB-Verbindung pro Request statt pro Query); `/customer/<cid>` lädt die Immobilien gebündelt über `Immobilie.prefetch_full()` (Fallback ohne), Anhänge/Titelbild aus den vorgeladenen Daten; `filedb` als Dependency
 - 2026-07-29 — Tobias Erlacher: CHANGELOG eingeführt (Claude-Onboarding)

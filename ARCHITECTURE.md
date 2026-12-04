@@ -1,5 +1,5 @@
 # immosearch
-Stand: 2026-07-29, geprüft gegen Commit 45becd1
+Stand: 2026-12-04, geprüft gegen Commit 88952f3
 
 ## Zweck
 Ältere („legacy") Immobilien-Such-API. Bietet Filterung, Sortierung und Paging
@@ -13,7 +13,9 @@ Ausdrücke via `boolparse`. Package `immosearch`. Module: `filter.py`,
 
 ## Schnittstellen
 ### Konsumiert
-- **Dependencies:** `openimmo`, `openimmodb`, `openimmolib`, `mdb`, `boolparse`
+- **Dependencies:** `openimmo`, `openimmodb` (ab `prefetch_full()` mit `to_dom()`-Support
+  für schnelle Listen; ältere Versionen funktionieren langsamer), `openimmolib`,
+  `mdb`, `filedb`, `boolparse`
   (Suchausdrücke), `configlib`, `flask`, `wsgilib`, `peewee`, `peeweeplus`,
   `pyxb`.
 
@@ -21,7 +23,9 @@ Ausdrücke via `boolparse`. Package `immosearch`. Module: `filter.py`,
 - **Such-API (WSGI)** mit Filter/Selector/Sort/Pager über OpenImmo-Daten.
 
 ## Deployment / Laufzeit
-WSGI-Anwendung. ⚠️ ANNAHME: als Legacy-Endpoint noch aktiv, Ablösung durch
+WSGI-Anwendung. Jede Route läuft in `peeweeplus.connected()` über die DBs
+immosearch, mdb, openimmodb, filedb (`immosearch.orm.DATABASES`): eine Verbindung
+pro DB und Request. ⚠️ ANNAHME: als Legacy-Endpoint noch aktiv, Ablösung durch
 `immobrowse` im Gange.
 
 ## Ersetzbarkeit

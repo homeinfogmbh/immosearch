@@ -26,25 +26,66 @@ def set_attachment(real_estate, attachment):
     real_estate.anhaenge.anhang.append(dom)
 
 
-def set_all_attachments(orm_id, real_estate):
+def attachments_of(orm):
+    """Returns the attachments of the real estate ordered by ID.
+
+    Uses the attachments preloaded by Immobilie.prefetch_full(), if any,
+    otherwise queries them.
+    """
+
+    if isinstance(anhang := orm.__dict__.get("anhang"), list):
+        return sorted(anhang, key=lambda attachment: attachment.id)
+
+    return Anhang.by_immobilie(orm.id)
+
+
+def _same_group(gruppe, group):
+    """Compares like MySQL "=" on the case-insensitive,
+    space-padded collation of the attachment table.
+    """
+
+    if gruppe is None:
+        return False
+
+    return gruppe.rstrip(" ").casefold() == group.rstrip(" ").casefold()
+
+
+def set_all_attachments(orm, real_estate):
     """Sets all attachments to the real estate."""
 
-    for attachment in filter_images(Anhang.by_immobilie(orm_id)):
+    for attachment in filter_images(attachments_of(orm)):
         set_attachment(real_estate, attachment)
 
 
-def set_attachments(orm_id, real_estate, attachments):
+def set_attachments(orm, real_estate, attachments):
     """Sets desired amount of attachments."""
 
-    for number, attachment in enumerate(filter_images(Anhang.by_immobilie(orm_id))):
+    for number, attachment in enumerate(filter_images(attachments_of(orm))):
         if number >= attachments:
             break
 
         set_attachment(real_estate, attachment)
 
 
-def set_titlepic(orm_id, real_estate):
+def set_titlepic(orm, real_estate):
     """Sets the title picture."""
+
+    if not isinstance(orm.__dict__.get("anhang"), list):
+        return _query_titlepic(orm.id, real_estate)
+
+    attachments = attachments_of(orm)
+
+    for group in TITLEPIC_SEARCH_GROUPS:
+        for anhang in attachments:
+            if group is None or _same_group(anhang.gruppe, group):
+                set_attachment(real_estate, anhang)
+                return None
+
+    return None
+
+
+def _query_titlepic(orm_id, real_estate):
+    """Sets the title picture, querying the database."""
 
     for group in TITLEPIC_SEARCH_GROUPS:
         if group is None:
@@ -113,11 +154,11 @@ class RealEstateDataSelector:
             dom.anhaenge = anhaenge()
 
             if allatts:
-                set_all_attachments(orm.id, dom)
+                set_all_attachments(orm, dom)
             elif attachments is not None:
-                set_attachments(orm.id, dom, attachments)
+                set_attachments(orm, dom, attachments)
             elif titlepic:
-                set_titlepic(orm.id, dom)
+                set_titlepic(orm, dom)
 
             set_free_texts(dom, self.freitexte)
             yield (orm, dom)

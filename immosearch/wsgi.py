@@ -12,6 +12,7 @@ from openimmo import CTD_ANON_67 as feld
 from openimmo import user_defined_extend
 from openimmo import user_defined_simplefield
 from openimmodb import Immobilie, Anhang
+from peeweeplus import connected
 from wsgilib import OK, XML, Binary, Application
 
 from immosearch.errors import NoSuchCustomer
@@ -21,7 +22,7 @@ from immosearch.errors import InvalidParameterError
 from immosearch.errors import UserNotAllowed
 from immosearch.errors import AttachmentNotFound
 from immosearch.filter import RealEstateSieve
-from immosearch.orm import Blacklist
+from immosearch.orm import DATABASES, Blacklist
 from immosearch.pager import Pager
 from immosearch.selector import RealEstateDataSelector
 from immosearch.sort import RealEstateSorter
@@ -117,9 +118,19 @@ def _get_paging(value):
 
 
 def _get_real_estates(customer):
-    """Returns real estates for the respective customer."""
+    """Returns real estates for the respective customer.
 
-    for real_estate in Immobilie.by_customer(customer):
+    Loads all related data in bulk via openimmodb's Immobilie.prefetch_full()
+    (a fixed number of queries instead of ~65 per real estate). Falls back to
+    per-record loading for openimmodb versions without prefetch_full().
+    """
+
+    real_estates = Immobilie.by_customer(customer)
+
+    if (prefetch_full := getattr(Immobilie, "prefetch_full", None)) is not None:
+        real_estates = prefetch_full(real_estates)
+
+    for real_estate in real_estates:
         yield (real_estate, real_estate.to_dom())
 
 
@@ -234,6 +245,7 @@ def _set_validated_real_estates(anbieter, real_estates):  # pylint: disable=W062
 
 
 @APPLICATION.route("/attachment/<int:ident>", strict_slashes=False)
+@connected(*DATABASES)
 def get_attachment(ident):
     """Returns the respective attachment."""
 
@@ -246,6 +258,7 @@ def get_attachment(ident):
 
 
 @APPLICATION.route("/customer/<int:cid>", strict_slashes=False)
+@connected(*DATABASES)
 def get_customer(cid):
     """Returns the respective customer's real estates."""
 

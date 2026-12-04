@@ -10,6 +10,7 @@ setup(
     install_requires=[
         "boolparse",
         "configlib",
+        "filedb",
         "flask",
         "mdb",
         "openimmo",
